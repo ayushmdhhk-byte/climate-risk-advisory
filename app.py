@@ -4,7 +4,6 @@ import joblib
 # Page Configuration
 st.set_page_config(
     page_title="Climate Risk Advisory",
-    page_icon="🌍",
     layout="wide"
 )
 # Load ML Model
@@ -14,7 +13,7 @@ except Exception:
     st.error("Climate model could not be loaded.")
     st.stop()
 # Header
-st.title("🌍 AI-Based Climate Risk Advisory Platform")
+st.title(" AI-Based Climate Risk Advisory Platform")
 st.subheader("Climate-aware risk prediction and personalized advisory")
 
 st.info(
@@ -23,7 +22,7 @@ st.info(
 )
 # Sidebar
 
-st.sidebar.header("📍 User Information")
+st.sidebar.header(" User Information")
 
 location = st.sidebar.text_input(
     "Location",
@@ -41,13 +40,13 @@ user_type = st.sidebar.selectbox(
 
 # Climate Inputs
 
-st.header("🌦️ Current Climate Conditions")
+st.header(" Current Climate Conditions")
 
 col1, col2 = st.columns(2)
 
 with col1:
     temperature = st.number_input(
-        "🌡️ Temperature (°C)",
+        " Temperature (°C)",
         min_value=0.0,
         max_value=50.0,
         value=30.0,
@@ -55,7 +54,7 @@ with col1:
     )
 
     rainfall = st.number_input(
-        "🌧️ Rainfall (mm)",
+        " Rainfall (mm)",
         min_value=0.0,
         max_value=300.0,
         value=50.0,
@@ -64,7 +63,7 @@ with col1:
 
 with col2:
     humidity = st.number_input(
-        "💧 Humidity (%)",
+        " Humidity (%)",
         min_value=0.0,
         max_value=100.0,
         value=70.0,
@@ -72,7 +71,7 @@ with col2:
     )
 
     wind_speed = st.number_input(
-        "💨 Wind Speed (km/h)",
+        " Wind Speed (km/h)",
         min_value=0.0,
         max_value=150.0,
         value=15.0,
@@ -80,7 +79,7 @@ with col2:
     )
 # Prediction
 
-if st.button("🔍 Predict Climate Risk", use_container_width=True):
+if st.button(" Predict Climate Risk", use_container_width=True):
 
     input_data = pd.DataFrame({
         "temperature": [temperature],
@@ -103,26 +102,26 @@ if st.button("🔍 Predict Climate Risk", use_container_width=True):
     # Risk Assessment
    
     st.markdown("---")
-    st.header("⚠️ Climate Risk Assessment")
+    st.header(" Climate Risk Assessment")
 
     result_col1, result_col2 = st.columns(2)
 
     with result_col1:
 
         if prediction == "High":
-            st.error("🔴 HIGH RISK")
+            st.error(" HIGH RISK")
             st.write(
                 f"Potential climate-related risk detected for {location}."
             )
 
         elif prediction == "Medium":
-            st.warning("🟠 MEDIUM RISK")
+            st.warning(" MEDIUM RISK")
             st.write(
                 f"Moderate climate-related risk detected for {location}."
             )
 
         else:
-            st.success("🟢 LOW RISK")
+            st.success(" LOW RISK")
             st.write(
                 f"Current conditions indicate relatively low risk for {location}."
             )
@@ -143,27 +142,27 @@ if st.button("🔍 Predict Climate Risk", use_container_width=True):
     # Risk Factors
     
     st.markdown("---")
-    st.header("🔎 Key Climate Factors")
+    st.header(" Key Climate Factors")
 
     factor1, factor2, factor3, factor4 = st.columns(4)
 
     with factor1:
-        st.metric("🌡️ Temperature", f"{temperature} °C")
+        st.metric(" Temperature", f"{temperature} °C")
 
     with factor2:
-        st.metric("🌧️ Rainfall", f"{rainfall} mm")
+        st.metric(" Rainfall", f"{rainfall} mm")
 
     with factor3:
-        st.metric("💧 Humidity", f"{humidity}%")
+        st.metric(" Humidity", f"{humidity}%")
 
     with factor4:
-        st.metric("💨 Wind Speed", f"{wind_speed} km/h")
+        st.metric(" Wind Speed", f"{wind_speed} km/h")
 
     
     # Personalized Advisory
    
     st.markdown("---")
-    st.header("💡 Personalized Advisory")
+    st.header(" Personalized Advisory")
 
     if user_type == "Farmer":
 
@@ -267,7 +266,7 @@ if st.button("🔍 Predict Climate Risk", use_container_width=True):
     # System Summary
    
     st.markdown("---")
-    st.header("🧠 AI Advisory Summary")
+    st.header(" AI Advisory Summary")
 
     st.write(
         f"For **{location}**, the system classified the current "
