@@ -1,11 +1,10 @@
 import streamlit as st
 import pandas as pd
 import joblib
+import sqlite3
+import os
+import shutil
 from datetime import datetime
-
-# ============================================================
-# PAGE CONFIGURATION
-# ============================================================
 
 st.set_page_config(
     page_title="Climate Risk Intelligence Platform",
@@ -13,26 +12,14 @@ st.set_page_config(
     layout="wide"
 )
 
-# ============================================================
-# LOAD ML MODEL
-# ============================================================
-
-try:
-    model = joblib.load("climate_model.pkl")
-except Exception:
-    st.error("Climate model could not be loaded. Make sure climate_model.pkl is present.")
-    st.stop()
-
-
-# ============================================================
-# MULTILINGUAL SYSTEM
-# English / Hindi / Marathi
-# ============================================================
+PRIMARY_DB = "climate_primary.db"
+RECOVERY_DB = "climate_recovery.db"
+MODEL_FILE = "climate_model.pkl"
 
 LANG = {
     "English": {
         "title": "AI-Based Climate Risk Intelligence Platform",
-        "subtitle": "Climate prediction • Water intelligence • Action engine • Seasonal planning",
+        "subtitle": "Climate prediction • Water intelligence • Action engine • Seasonal planning • Data resilience",
         "user": "User Information",
         "location": "Location",
         "user_type": "User Type",
@@ -51,19 +38,18 @@ LANG = {
         "summary": "AI Advisory Summary",
         "explanation": "Why this result?",
         "download": "Download Advisory Report",
-        "season": "Season",
-        "water_status": "Water Stress Status",
-        "actions": "Recommended Actions",
-        "crop": "Suggested Crop Categories",
-        "priority": "Priority",
-        "low": "LOW",
-        "medium": "MEDIUM",
-        "high": "HIGH",
+        "resilience": "Live Data Resilience Center",
+        "blackout": "Run Blackout Simulation",
+        "records": "Primary Data Store",
+        "recovery": "Recovery Status",
+        "healthy": "HEALTHY",
+        "recovered": "RECOVERED",
+        "corrupted": "CORRUPTED",
+        "wiped": "WIPED"
     },
-
     "Hindi": {
         "title": "AI आधारित जलवायु जोखिम इंटेलिजेंस प्लेटफॉर्म",
-        "subtitle": "जलवायु पूर्वानुमान • जल जानकारी • एक्शन इंजन • मौसमी योजना",
+        "subtitle": "जलवायु पूर्वानुमान • जल जानकारी • एक्शन इंजन • मौसमी योजना • डेटा सुरक्षा",
         "user": "उपयोगकर्ता जानकारी",
         "location": "स्थान",
         "user_type": "उपयोगकर्ता प्रकार",
@@ -82,19 +68,18 @@ LANG = {
         "summary": "AI सलाह सारांश",
         "explanation": "यह परिणाम क्यों?",
         "download": "सलाह रिपोर्ट डाउनलोड करें",
-        "season": "मौसम",
-        "water_status": "जल तनाव स्थिति",
-        "actions": "अनुशंसित कार्य",
-        "crop": "सुझाई गई फसल श्रेणियाँ",
-        "priority": "प्राथमिकता",
-        "low": "कम",
-        "medium": "मध्यम",
-        "high": "उच्च",
+        "resilience": "लाइव डेटा सुरक्षा केंद्र",
+        "blackout": "ब्लैकआउट सिमुलेशन चलाएँ",
+        "records": "प्राथमिक डेटा स्टोर",
+        "recovery": "रिकवरी स्थिति",
+        "healthy": "सुरक्षित",
+        "recovered": "रिकवर किया गया",
+        "corrupted": "भ्रष्ट",
+        "wiped": "हटा दिया गया"
     },
-
     "Marathi": {
         "title": "AI आधारित हवामान जोखीम इंटेलिजन्स प्लॅटफॉर्म",
-        "subtitle": "हवामान अंदाज • पाणी माहिती • Action Engine • हंगामी नियोजन",
+        "subtitle": "हवामान अंदाज • पाणी माहिती • Action Engine • हंगामी नियोजन • डेटा सुरक्षा",
         "user": "वापरकर्ता माहिती",
         "location": "ठिकाण",
         "user_type": "वापरकर्ता प्रकार",
@@ -113,80 +98,208 @@ LANG = {
         "summary": "AI सल्ला सारांश",
         "explanation": "हा निकाल का?",
         "download": "सल्ला रिपोर्ट डाउनलोड करा",
-        "season": "हंगाम",
-        "water_status": "पाण्याची ताण स्थिती",
-        "actions": "शिफारस केलेल्या कृती",
-        "crop": "सुचविलेल्या पिकांच्या श्रेणी",
-        "priority": "प्राधान्य",
-        "low": "कमी",
-        "medium": "मध्यम",
-        "high": "जास्त",
+        "resilience": "लाइव्ह डेटा सुरक्षा केंद्र",
+        "blackout": "ब्लॅकआउट सिम्युलेशन चालवा",
+        "records": "प्राथमिक डेटा स्टोअर",
+        "recovery": "रिकव्हरी स्थिती",
+        "healthy": "सुरक्षित",
+        "recovered": "रिकव्हर केले",
+        "corrupted": "भ्रष्ट",
+        "wiped": "हटविले"
     }
 }
 
+def get_connection(path):
+    return sqlite3.connect(path, check_same_thread=False)
 
-# ============================================================
-# SIDEBAR
-# ============================================================
+def initialize_store():
+    for path in [PRIMARY_DB, RECOVERY_DB]:
+        conn = get_connection(path)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS advisories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                location TEXT NOT NULL,
+                user_type TEXT NOT NULL,
+                temperature REAL NOT NULL,
+                rainfall REAL NOT NULL,
+                humidity REAL NOT NULL,
+                wind_speed REAL NOT NULL,
+                prediction TEXT NOT NULL,
+                confidence REAL NOT NULL,
+                water_status TEXT NOT NULL,
+                season TEXT NOT NULL,
+                data_state TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                record_id INTEGER,
+                message TEXT NOT NULL
+            )
+        """)
+        conn.commit()
+        conn.close()
+
+def backup_primary():
+    source = get_connection(PRIMARY_DB)
+    target = get_connection(RECOVERY_DB)
+    source.backup(target)
+    target.close()
+    source.close()
+
+def log_event(event_type, record_id, message):
+    conn = get_connection(PRIMARY_DB)
+    conn.execute(
+        "INSERT INTO events(created_at,event_type,record_id,message) VALUES(?,?,?,?)",
+        (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), event_type, record_id, message)
+    )
+    conn.commit()
+    conn.close()
+
+def insert_advisory(record):
+    conn = get_connection(PRIMARY_DB)
+    cursor = conn.execute("""
+        INSERT INTO advisories(
+            created_at,location,user_type,temperature,rainfall,humidity,
+            wind_speed,prediction,confidence,water_status,season,data_state
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+    """, record)
+    record_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    backup_primary()
+    return record_id
+
+def get_latest_record():
+    conn = get_connection(PRIMARY_DB)
+    row = conn.execute(
+        "SELECT * FROM advisories ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    conn.close()
+    return row
+
+def get_records():
+    conn = get_connection(PRIMARY_DB)
+    rows = conn.execute("""
+        SELECT id,created_at,location,user_type,prediction,confidence,
+               water_status,season,data_state
+        FROM advisories
+        ORDER BY id DESC
+        LIMIT 20
+    """).fetchall()
+    conn.close()
+    return rows
+
+def get_events():
+    conn = get_connection(PRIMARY_DB)
+    rows = conn.execute("""
+        SELECT created_at,event_type,record_id,message
+        FROM events
+        ORDER BY id DESC
+        LIMIT 12
+    """).fetchall()
+    conn.close()
+    return rows
+
+def simulate_blackout():
+    latest = get_latest_record()
+    if not latest:
+        return None
+
+    record_id = latest[0]
+    conn = get_connection(PRIMARY_DB)
+    conn.execute(
+        "UPDATE advisories SET prediction=?,confidence=?,data_state=? WHERE id=?",
+        ("DATA_LOST", 0.0, "CORRUPTED", record_id)
+    )
+    conn.commit()
+    conn.close()
+
+    conn = get_connection(PRIMARY_DB)
+    conn.execute(
+        "INSERT INTO events(created_at,event_type,record_id,message) VALUES(?,?,?,?)",
+        (
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "BLACKOUT",
+            record_id,
+            "Primary record became corrupted during active operation."
+        )
+    )
+    conn.commit()
+    conn.close()
+    return record_id
+
+def recover_from_backup(record_id):
+    recovery = get_connection(RECOVERY_DB)
+    row = recovery.execute(
+        "SELECT * FROM advisories WHERE id=?",
+        (record_id,)
+    ).fetchone()
+    recovery.close()
+
+    if not row:
+        return False
+
+    primary = get_connection(PRIMARY_DB)
+    primary.execute("""
+        UPDATE advisories
+        SET created_at=?,location=?,user_type=?,temperature=?,rainfall=?,
+            humidity=?,wind_speed=?,prediction=?,confidence=?,
+            water_status=?,season=?,data_state=?
+        WHERE id=?
+    """, (
+        row[1], row[2], row[3], row[4], row[5], row[6], row[7],
+        row[8], row[9], row[10], row[11], "RECOVERED", row[0]
+    ))
+    primary.execute(
+        "INSERT INTO events(created_at,event_type,record_id,message) VALUES(?,?,?,?)",
+        (
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "RECOVERY",
+            record_id,
+            "Lost primary record restored from the recovery store."
+        )
+    )
+    primary.commit()
+    primary.close()
+    backup_primary()
+    return True
+
+initialize_store()
+
+try:
+    model = joblib.load(MODEL_FILE)
+except Exception:
+    st.error("Climate model could not be loaded. Make sure climate_model.pkl is present.")
+    st.stop()
 
 st.sidebar.header("🌐 Language")
-
-language = st.sidebar.selectbox(
-    "Select Language",
-    ["English", "Hindi", "Marathi"]
-)
-
+language = st.sidebar.selectbox("Select Language", ["English", "Hindi", "Marathi"])
 T = LANG[language]
 
 st.sidebar.markdown("---")
-
 st.sidebar.header("👤 " + T["user"])
 
-location = st.sidebar.text_input(
-    T["location"],
-    value="Kopargaon"
-)
+location = st.sidebar.text_input(T["location"], value="Kopargaon")
 
 user_type = st.sidebar.selectbox(
     T["user_type"],
-    [
-        "Farmer",
-        "General Public",
-        "Local Authority"
-    ]
+    ["Farmer", "General Public", "Local Authority"]
 )
-
-st.sidebar.markdown("---")
-
-st.sidebar.info(
-    "💡 Enter climate conditions and generate a risk-aware action plan."
-)
-
-
-# ============================================================
-# HEADER
-# ============================================================
 
 st.title("🌍 " + T["title"])
-
 st.subheader(T["subtitle"])
-
-st.info(
-    "The platform combines the existing ML risk prediction "
-    "with rule-based action, water-stress and seasonal planning engines."
-)
-
-
-# ============================================================
-# CLIMATE INPUTS
-# ============================================================
+st.info("The platform predicts climate risk, creates actions, stores the live advisory, detects a primary-store failure and restores the lost record from a separate recovery store.")
 
 st.header("🌦️ " + T["climate"])
 
 col1, col2 = st.columns(2)
 
 with col1:
-
     temperature = st.number_input(
         "🌡️ " + T["temperature"],
         min_value=0.0,
@@ -194,7 +307,6 @@ with col1:
         value=30.0,
         step=0.5
     )
-
     rainfall = st.number_input(
         "🌧️ " + T["rainfall"],
         min_value=0.0,
@@ -204,7 +316,6 @@ with col1:
     )
 
 with col2:
-
     humidity = st.number_input(
         "💧 " + T["humidity"],
         min_value=0.0,
@@ -212,7 +323,6 @@ with col2:
         value=70.0,
         step=1.0
     )
-
     wind_speed = st.number_input(
         "💨 " + T["wind"],
         min_value=0.0,
@@ -220,11 +330,6 @@ with col2:
         value=15.0,
         step=1.0
     )
-
-
-# ============================================================
-# SEASON DETECTION
-# ============================================================
 
 month = datetime.now().month
 
@@ -237,17 +342,10 @@ elif month in [12, 1, 2]:
 else:
     season = "Summer"
 
-
-# ============================================================
-# SMART WATER STRESS ENGINE
-# ============================================================
-
 def calculate_water_stress(temp, rain, humidity):
-
     score = 0
     reasons = []
 
-    # High temperature increases water demand
     if temp >= 35:
         score += 3
         reasons.append("High temperature increases water demand.")
@@ -255,7 +353,6 @@ def calculate_water_stress(temp, rain, humidity):
         score += 2
         reasons.append("Moderately high temperature.")
 
-    # Low rainfall reduces water availability
     if rain < 20:
         score += 3
         reasons.append("Low recent rainfall.")
@@ -263,7 +360,6 @@ def calculate_water_stress(temp, rain, humidity):
         score += 2
         reasons.append("Moderate rainfall.")
 
-    # Low humidity increases evaporation tendency
     if humidity < 40:
         score += 2
         reasons.append("Low humidity may increase evaporation.")
@@ -279,7 +375,6 @@ def calculate_water_stress(temp, rain, humidity):
             "Monitor soil moisture frequently.",
             "Prefer efficient irrigation methods."
         ]
-
     elif score >= 3:
         status = "MODERATE WATER STRESS"
         recommendation = [
@@ -288,7 +383,6 @@ def calculate_water_stress(temp, rain, humidity):
             "Avoid over-irrigation.",
             "Track rainfall before irrigation."
         ]
-
     else:
         status = "LOW WATER STRESS"
         recommendation = [
@@ -299,175 +393,65 @@ def calculate_water_stress(temp, rain, humidity):
 
     return status, score, reasons, recommendation
 
-
-# ============================================================
-# SEASONAL PLANTING ENGINE
-# ============================================================
-
-def seasonal_crop_advisor(season, rainfall, temperature):
-
-    if season == "Monsoon":
-
-        crops = [
-            "🌾 Rice / Paddy",
-            "🌽 Maize",
-            "🫘 Soybean / Pulses",
-            "🥜 Groundnut"
-        ]
-
-        if rainfall < 30:
-            note = "Rainfall is relatively low; prefer drought-tolerant crop planning."
-
-        else:
-            note = "Rainfall conditions are more suitable for rain-fed crop planning."
-
-    elif season == "Post-Monsoon":
-
-        crops = [
-            "🌾 Wheat",
-            "🫘 Chickpea / Gram",
-            "🧅 Onion",
-            "🌻 Oilseed crops"
-        ]
-
+def seasonal_crop_advisor(current_season, rainfall):
+    if current_season == "Monsoon":
+        crops = ["🌾 Rice / Paddy", "🌽 Maize", "🫘 Soybean / Pulses", "🥜 Groundnut"]
+        note = "Rainfall is relatively low; prefer drought-tolerant crop planning." if rainfall < 30 else "Rainfall conditions are more suitable for rain-fed crop planning."
+    elif current_season == "Post-Monsoon":
+        crops = ["🌾 Wheat", "🫘 Chickpea / Gram", "🧅 Onion", "🌻 Oilseed crops"]
         note = "Post-monsoon conditions can support rabi crop planning where water is available."
-
-    elif season == "Winter":
-
-        crops = [
-            "🌾 Wheat",
-            "🫘 Chickpea",
-            "🥬 Vegetables",
-            "🌻 Oilseed crops"
-        ]
-
+    elif current_season == "Winter":
+        crops = ["🌾 Wheat", "🫘 Chickpea", "🥬 Vegetables", "🌻 Oilseed crops"]
         note = "Cooler conditions generally support rabi-season planning."
-
     else:
-
-        crops = [
-            "🌽 Heat-tolerant maize",
-            "🫘 Pulses",
-            "🥬 Selected vegetables",
-            "🌾 Drought-tolerant crops"
-        ]
-
+        crops = ["🌽 Heat-tolerant maize", "🫘 Pulses", "🥬 Selected vegetables", "🌾 Drought-tolerant crops"]
         note = "Higher temperatures increase the importance of water-efficient crop planning."
 
     return crops, note
 
-
-# ============================================================
-# AI ACTION ENGINE
-# ============================================================
-
-def action_engine(prediction, temp, rainfall, humidity, wind, user_type):
-
+def action_engine(prediction, temp, rainfall, humidity, wind, current_user_type):
     actions = []
 
-    # Risk based actions
     if prediction == "High":
-
-        actions.append(
-            ("🔴 URGENT", "Monitor official weather warnings and prepare for possible disruption.")
-        )
-
-        actions.append(
-            ("🔴 URGENT", "Avoid unnecessary exposure to potentially unsafe outdoor conditions.")
-        )
-
+        actions.append(("🔴 URGENT", "Monitor official weather warnings and prepare for possible disruption."))
+        actions.append(("🔴 URGENT", "Avoid unnecessary exposure to potentially unsafe outdoor conditions."))
     elif prediction == "Medium":
-
-        actions.append(
-            ("🟠 IMPORTANT", "Increase monitoring of local weather conditions.")
-        )
-
-        actions.append(
-            ("🟠 IMPORTANT", "Prepare for possible changes in field or outdoor activities.")
-        )
-
+        actions.append(("🟠 IMPORTANT", "Increase monitoring of local weather conditions."))
+        actions.append(("🟠 IMPORTANT", "Prepare for possible changes in field or outdoor activities."))
     else:
+        actions.append(("🟢 NORMAL", "Continue routine monitoring of climate conditions."))
 
-        actions.append(
-            ("🟢 NORMAL", "Continue routine monitoring of climate conditions.")
-        )
-
-    # Temperature intelligence
     if temp >= 35:
-
-        actions.append(
-            ("🟠 HEAT", "High temperature detected — prioritize hydration and reduce unnecessary heat exposure.")
-        )
-
-    # Rainfall intelligence
+        actions.append(("🟠 HEAT", "High temperature detected — prioritize hydration and reduce unnecessary heat exposure."))
     if rainfall >= 100:
-
-        actions.append(
-            ("🟠 RAIN", "Heavy rainfall indicator — check drainage and possible water accumulation.")
-        )
-
+        actions.append(("🟠 RAIN", "Heavy rainfall indicator — check drainage and possible water accumulation."))
     elif rainfall < 20:
-
-        actions.append(
-            ("🟠 WATER", "Low rainfall detected — review irrigation and water conservation planning.")
-        )
-
-    # Wind intelligence
+        actions.append(("🟠 WATER", "Low rainfall detected — review irrigation and water conservation planning."))
     if wind >= 50:
-
-        actions.append(
-            ("🟠 WIND", "High wind speed — protect vulnerable equipment, crops and temporary structures.")
-        )
-
-    # Humidity intelligence
+        actions.append(("🟠 WIND", "High wind speed — protect vulnerable equipment, crops and temporary structures."))
     if humidity >= 85:
+        actions.append(("🟡 HUMIDITY", "High humidity — increase crop monitoring for moisture-related problems."))
 
-        actions.append(
-            ("🟡 HUMIDITY", "High humidity — increase crop monitoring for moisture-related problems.")
-        )
-
-    # User-specific actions
-    if user_type == "Farmer":
-
-        actions.append(
-            ("👨‍🌾 FARM", "Inspect crop condition and soil moisture before major field operations.")
-        )
-
-    elif user_type == "General Public":
-
-        actions.append(
-            ("👥 PUBLIC", "Follow local safety guidance and weather alerts.")
-        )
-
+    if current_user_type == "Farmer":
+        actions.append(("👨‍🌾 FARM", "Inspect crop condition and soil moisture before major field operations."))
+    elif current_user_type == "General Public":
+        actions.append(("👥 PUBLIC", "Follow local safety guidance and weather alerts."))
     else:
-
-        actions.append(
-            ("🏛️ AUTHORITY", "Increase local monitoring and review emergency preparedness.")
-        )
+        actions.append(("🏛️ AUTHORITY", "Increase local monitoring and review emergency preparedness."))
 
     return actions
 
-
-# ============================================================
-# RISK EXPLANATION ENGINE
-# ============================================================
-
 def explain_risk(prediction, temp, rainfall, humidity, wind):
-
     reasons = []
 
     if temp >= 35:
         reasons.append("Temperature is relatively high.")
-
     if rainfall >= 100:
         reasons.append("Rainfall is relatively high.")
-
     if rainfall < 20:
         reasons.append("Rainfall is relatively low.")
-
     if humidity >= 85:
         reasons.append("Humidity is high.")
-
     if wind >= 50:
         reasons.append("Wind speed is high.")
 
@@ -476,16 +460,7 @@ def explain_risk(prediction, temp, rainfall, humidity, wind):
 
     return reasons
 
-
-# ============================================================
-# PREDICTION
-# ============================================================
-
-if st.button(
-    "🚀 " + T["predict"],
-    use_container_width=True
-):
-
+if st.button("🚀 " + T["predict"], use_container_width=True):
     input_data = pd.DataFrame({
         "temperature": [temperature],
         "rainfall": [rainfall],
@@ -494,91 +469,15 @@ if st.button(
     })
 
     try:
-
         prediction = model.predict(input_data)[0]
-
         probabilities = model.predict_proba(input_data)[0]
-
         confidence = max(probabilities) * 100
-
     except Exception as e:
-
         st.error(f"Prediction error: {e}")
         st.stop()
 
-
-    # ========================================================
-    # RISK ASSESSMENT
-    # ========================================================
-
-    st.markdown("---")
-
-    st.header("⚠️ " + T["risk"])
-
-    result_col1, result_col2, result_col3 = st.columns(3)
-
-    with result_col1:
-
-        if prediction == "High":
-
-            st.error("🔴 HIGH RISK")
-
-        elif prediction == "Medium":
-
-            st.warning("🟠 MEDIUM RISK")
-
-        else:
-
-            st.success("🟢 LOW RISK")
-
-    with result_col2:
-
-        st.metric(
-            "Predicted Risk",
-            prediction
-        )
-
-    with result_col3:
-
-        st.metric(
-            "Model Confidence",
-            f"{confidence:.1f}%"
-        )
-
-
-    # ========================================================
-    # KEY FACTORS
-    # ========================================================
-
-    st.markdown("---")
-
-    st.header("📊 " + T["factors"])
-
-    f1, f2, f3, f4 = st.columns(4)
-
-    with f1:
-        st.metric("🌡️ Temperature", f"{temperature} °C")
-
-    with f2:
-        st.metric("🌧️ Rainfall", f"{rainfall} mm")
-
-    with f3:
-        st.metric("💧 Humidity", f"{humidity}%")
-
-    with f4:
-        st.metric("💨 Wind", f"{wind_speed} km/h")
-
-
-    # ========================================================
-    # AI ACTION ENGINE
-    # ========================================================
-
-    st.markdown("---")
-
-    st.header("🤖 " + T["action"])
-
-    st.caption(
-        "Converts detected conditions into prioritized actions."
+    water_status, water_score, water_reasons, water_actions = calculate_water_stress(
+        temperature, rainfall, humidity
     )
 
     actions = action_engine(
@@ -590,134 +489,138 @@ if st.button(
         user_type
     )
 
-    for priority, action in actions:
-
-        if "URGENT" in priority:
-
-            st.error(f"{priority} — {action}")
-
-        elif "IMPORTANT" in priority or "HEAT" in priority or "RAIN" in priority or "WATER" in priority:
-
-            st.warning(f"{priority} — {action}")
-
-        else:
-
-            st.info(f"{priority} — {action}")
-
-
-    # ========================================================
-    # SMART WATER STRESS ENGINE
-    # ========================================================
-
-    st.markdown("---")
-
-    st.header("💧 " + T["water"])
-
-    water_status, water_score, water_reasons, water_actions = calculate_water_stress(
+    record = (
+        datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        location,
+        user_type,
         temperature,
         rainfall,
-        humidity
+        humidity,
+        wind_speed,
+        str(prediction),
+        float(confidence),
+        water_status,
+        season,
+        "HEALTHY"
     )
+
+    record_id = insert_advisory(record)
+    st.session_state["latest_record_id"] = record_id
+    st.session_state["prediction"] = prediction
+    st.session_state["confidence"] = confidence
+    st.session_state["water_status"] = water_status
+    st.session_state["water_score"] = water_score
+    st.session_state["water_reasons"] = water_reasons
+    st.session_state["water_actions"] = water_actions
+    st.session_state["actions"] = actions
+    st.session_state["explanations"] = explain_risk(
+        prediction, temperature, rainfall, humidity, wind_speed
+    )
+    st.session_state["crops"], st.session_state["crop_note"] = seasonal_crop_advisor(
+        season, rainfall
+    )
+
+    st.success(f"Live advisory saved as record #{record_id} in the primary data store.")
+
+if "prediction" in st.session_state:
+    prediction = st.session_state["prediction"]
+    confidence = st.session_state["confidence"]
+    water_status = st.session_state["water_status"]
+    water_score = st.session_state["water_score"]
+    water_reasons = st.session_state["water_reasons"]
+    water_actions = st.session_state["water_actions"]
+    actions = st.session_state["actions"]
+    explanations = st.session_state["explanations"]
+    crops = st.session_state["crops"]
+    crop_note = st.session_state["crop_note"]
+
+    st.markdown("---")
+    st.header("⚠️ " + T["risk"])
+
+    result_col1, result_col2, result_col3 = st.columns(3)
+
+    with result_col1:
+        if prediction == "High":
+            st.error("🔴 HIGH RISK")
+        elif prediction == "Medium":
+            st.warning("🟠 MEDIUM RISK")
+        else:
+            st.success("🟢 LOW RISK")
+
+    with result_col2:
+        st.metric("Predicted Risk", prediction)
+
+    with result_col3:
+        st.metric("Model Confidence", f"{confidence:.1f}%")
+
+    st.markdown("---")
+    st.header("📊 " + T["factors"])
+
+    f1, f2, f3, f4 = st.columns(4)
+    with f1:
+        st.metric("🌡️ Temperature", f"{temperature} °C")
+    with f2:
+        st.metric("🌧️ Rainfall", f"{rainfall} mm")
+    with f3:
+        st.metric("💧 Humidity", f"{humidity}%")
+    with f4:
+        st.metric("💨 Wind", f"{wind_speed} km/h")
+
+    st.markdown("---")
+    st.header("🤖 " + T["action"])
+
+    for priority, action in actions:
+        if "URGENT" in priority:
+            st.error(f"{priority} — {action}")
+        elif any(x in priority for x in ["IMPORTANT", "HEAT", "RAIN", "WATER"]):
+            st.warning(f"{priority} — {action}")
+        else:
+            st.info(f"{priority} — {action}")
+
+    st.markdown("---")
+    st.header("💧 " + T["water"])
 
     wc1, wc2 = st.columns(2)
 
     with wc1:
-
         if "HIGH" in water_status:
-
             st.error("🔴 " + water_status)
-
         elif "MODERATE" in water_status:
-
             st.warning("🟠 " + water_status)
-
         else:
-
             st.success("🟢 " + water_status)
 
     with wc2:
-
-        st.metric(
-            "Water Stress Score",
-            f"{water_score}/8"
-        )
+        st.metric("Water Stress Score", f"{water_score}/8")
 
     st.subheader("Why?")
-
     for reason in water_reasons:
-
         st.write("• " + reason)
 
     st.subheader("💡 Water Actions")
-
     for action in water_actions:
-
         st.write("✅ " + action)
 
-
-    # ========================================================
-    # SEASONAL PLANTING ADVISOR
-    # ========================================================
-
     st.markdown("---")
-
     st.header("🌱 " + T["planting"])
-
-    st.metric(
-        "Current Season",
-        season
-    )
-
-    crops, crop_note = seasonal_crop_advisor(
-        season,
-        rainfall,
-        temperature
-    )
-
+    st.metric("Current Season", season)
     st.info(crop_note)
 
     crop_cols = st.columns(4)
-
     for i, crop in enumerate(crops):
-
         with crop_cols[i % 4]:
-
             st.success(crop)
 
-
-    # ========================================================
-    # RISK EXPLANATION
-    # ========================================================
-
     st.markdown("---")
-
     st.header("🧠 " + T["explanation"])
-
-    explanations = explain_risk(
-        prediction,
-        temperature,
-        rainfall,
-        humidity,
-        wind_speed
-    )
-
     for reason in explanations:
-
         st.write("🔎 " + reason)
 
-
-    # ========================================================
-    # PERSONALIZED ADVISORY
-    # ========================================================
-
     st.markdown("---")
-
     st.header("👨‍🌾 " + T["advisory"])
 
     if user_type == "Farmer":
-
         if prediction == "High":
-
             advice = [
                 "Avoid unnecessary field operations during risky conditions.",
                 "Inspect drainage and possible waterlogging.",
@@ -725,9 +628,7 @@ if st.button(
                 "Monitor local weather alerts.",
                 "Review irrigation based on water-stress status."
             ]
-
         elif prediction == "Medium":
-
             advice = [
                 "Monitor rainfall and soil moisture.",
                 "Inspect crop and drainage conditions.",
@@ -735,136 +636,76 @@ if st.button(
                 "Review irrigation requirements.",
                 "Stay updated with local forecasts."
             ]
-
         else:
-
             advice = [
                 "Normal farming activities can continue.",
                 "Maintain regular crop monitoring.",
                 "Use water efficiently.",
                 "Continue monitoring weather conditions."
             ]
-
     elif user_type == "General Public":
-
         if prediction == "High":
-
             advice = [
                 "Avoid unnecessary outdoor travel.",
                 "Stay away from flooded or unsafe areas.",
                 "Keep emergency contacts accessible.",
                 "Follow official weather warnings."
             ]
-
         elif prediction == "Medium":
-
             advice = [
                 "Monitor local weather updates.",
                 "Take precautions while travelling.",
                 "Avoid areas with visible water accumulation."
             ]
-
         else:
-
             advice = [
                 "Normal activities can continue.",
                 "Continue monitoring local weather updates."
             ]
-
     else:
-
         if prediction == "High":
-
             advice = [
                 "Increase local monitoring.",
                 "Prepare emergency response resources.",
                 "Issue public safety notifications if required.",
                 "Coordinate with relevant departments."
             ]
-
         elif prediction == "Medium":
-
             advice = [
                 "Increase monitoring frequency.",
                 "Review local preparedness measures.",
                 "Keep emergency resources ready."
             ]
-
         else:
-
             advice = [
                 "Continue routine monitoring.",
                 "Maintain normal preparedness."
             ]
 
     for item in advice:
-
         st.write("✅ " + item)
 
-
-    # ========================================================
-    # CLIMATE INDICATORS
-    # ========================================================
-
     st.markdown("---")
-
     st.header("📈 Climate Indicators")
 
     chart_data = pd.DataFrame({
-        "Indicator": [
-            "Temperature",
-            "Rainfall",
-            "Humidity",
-            "Wind Speed"
-        ],
-        "Value": [
-            temperature,
-            rainfall,
-            humidity,
-            wind_speed
-        ]
+        "Indicator": ["Temperature", "Rainfall", "Humidity", "Wind Speed"],
+        "Value": [temperature, rainfall, humidity, wind_speed]
     })
 
-    st.bar_chart(
-        chart_data.set_index("Indicator")
-    )
-
-
-    # ========================================================
-    # SYSTEM SUMMARY
-    # ========================================================
+    st.bar_chart(chart_data.set_index("Indicator"))
 
     st.markdown("---")
-
     st.header("📋 " + T["summary"])
 
     st.success(
-        f"For **{location}**, the system classified the current "
-        f"conditions as **{prediction} risk** for a **{user_type}**."
+        f"For **{location}**, the system classified the current conditions as **{prediction} risk** for a **{user_type}**."
     )
 
-    st.write(
-        f"🌦️ Season: **{season}**"
-    )
-
-    st.write(
-        f"💧 Water Stress: **{water_status}**"
-    )
-
-    st.write(
-        "🤖 The AI Action Engine converted the detected conditions "
-        "into prioritized recommendations."
-    )
-
-    st.write(
-        "🌱 The Seasonal Planting Advisor provides season-based "
-        "crop categories for planning support."
-    )
-
-
-    # ========================================================
-    # DOWNLOAD REPORT
-    # ========================================================
+    st.write(f"🌦️ Season: **{season}**")
+    st.write(f"💧 Water Stress: **{water_status}**")
+    st.write("🤖 The AI Action Engine converted the detected conditions into prioritized recommendations.")
+    st.write("🌱 The Seasonal Planting Advisor provides season-based crop categories for planning support.")
 
     report = f"""
 CLIMATE RISK ADVISORY REPORT
@@ -915,16 +756,83 @@ Generated: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
         use_container_width=True
     )
 
+st.markdown("---")
+st.header("🛡️ " + T["resilience"])
 
-# ============================================================
-# FOOTER
-# ============================================================
+latest = get_latest_record()
+
+if latest:
+    state = latest[12]
+    r1, r2, r3, r4 = st.columns(4)
+
+    with r1:
+        st.metric("Record ID", latest[0])
+    with r2:
+        st.metric("Primary Store", state)
+    with r3:
+        st.metric("Recovery Store", "READY")
+    with r4:
+        st.metric("Stored Records", len(get_records()))
+
+    if state == "HEALTHY":
+        st.success("🟢 Primary data is healthy. A recovery copy is available.")
+    elif state == "CORRUPTED":
+        st.error("🔴 PRIMARY DATA CORRUPTED — recovery copy is being used for restoration.")
+    elif state == "RECOVERED":
+        st.success("🟢 DATA RECOVERED — the lost record has been restored from the recovery store.")
+
+    if st.button("💥 " + T["blackout"], use_container_width=True):
+        record_id = simulate_blackout()
+        if record_id:
+            st.session_state["blackout_record"] = record_id
+            st.rerun()
+
+    if "blackout_record" in st.session_state:
+        record_id = st.session_state["blackout_record"]
+        damaged = get_latest_record()
+
+        if damaged and damaged[12] == "CORRUPTED":
+            st.error(
+                f"BLACKOUT DETECTED: record #{record_id} became unreadable in the primary store."
+            )
+            st.write("The recovery store still contains the last known valid copy.")
+
+            if st.button("🔄 Recover Lost Record", use_container_width=True):
+                if recover_from_backup(record_id):
+                    del st.session_state["blackout_record"]
+                    st.success(f"Record #{record_id} successfully restored.")
+                    st.rerun()
+                else:
+                    st.error("Recovery copy could not be found.")
+
+st.subheader("Live Primary Store")
+
+records = get_records()
+
+if records:
+    records_df = pd.DataFrame(
+        records,
+        columns=[
+            "ID", "Created", "Location", "User Type", "Prediction",
+            "Confidence", "Water Stress", "Season", "Data State"
+        ]
+    )
+    st.dataframe(records_df, use_container_width=True, hide_index=True)
+else:
+    st.info("No advisory records have been stored yet.")
+
+st.subheader("Incident Timeline")
+
+events = get_events()
+
+if events:
+    events_df = pd.DataFrame(
+        events,
+        columns=["Time", "Event", "Record ID", "Message"]
+    )
+    st.dataframe(events_df, use_container_width=True, hide_index=True)
+else:
+    st.info("No resilience events recorded yet.")
 
 st.markdown("---")
 
-st.caption(
-    "AI-Based Climate Risk Intelligence Platform • "
-    "Decision-support prototype"
-)
-
-  
