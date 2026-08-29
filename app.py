@@ -17,8 +17,7 @@ st.title(" AI-Based Climate Risk Advisory Platform")
 st.subheader("Climate-aware risk prediction and personalized advisory")
 
 st.info(
-    "AI-powered prototype that analyzes climate conditions, "
-    "predicts potential risk levels and provides condition-specific advice."
+    "Predicts potential risk levels and provides condition-specific advice."
 )
 # Sidebar
 
