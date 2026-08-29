@@ -4,6 +4,8 @@ import joblib
 import sqlite3
 import os
 import shutil
+import re
+from difflib import SequenceMatcher
 from datetime import datetime
 
 st.set_page_config(
@@ -757,6 +759,127 @@ Generated: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
     )
 
 st.markdown("---")
+st.header("🧠 Truth Verification Center")
+st.write("Submit a claim or citizen report and the system compares it with trusted reference records before presenting it as reliable information.")
+
+TRUSTED_CLAIMS = [
+    {
+        "text": "PM-KISAN is a Government of India income support scheme for eligible farmer families.",
+        "keywords": ["pm kisan", "pm-kisan", "government scheme", "farmer", "income support"],
+        "verdict": "VERIFIED",
+        "source": "Government scheme reference"
+    },
+    {
+        "text": "The claim that PM-KISAN is a fraudulent government scheme is false.",
+        "keywords": ["pm kisan", "fraudulent", "fraud", "fake", "scam"],
+        "verdict": "FALSE CLAIM",
+        "source": "Government scheme reference"
+    },
+    {
+        "text": "A crop-disease treatment should not be accepted as effective only because it is forwarded in a message.",
+        "keywords": ["crop disease", "treatment", "whatsapp", "forwarded", "works", "cure"],
+        "verdict": "UNVERIFIED",
+        "source": "Agricultural advisory safety rule"
+    },
+    {
+        "text": "Citizen-submitted complaints require verification before they are treated as confirmed incidents.",
+        "keywords": ["citizen complaint", "fake complaint", "report", "complaint", "incident"],
+        "verdict": "REVIEW REQUIRED",
+        "source": "Civic verification rule"
+    }
+]
+
+def normalize_text(text):
+    return re.sub(r"[^a-z0-9\s-]", " ", text.lower()).strip()
+
+def verify_claim(claim):
+    normalized = normalize_text(claim)
+    best_match = None
+    best_score = 0.0
+
+    for item in TRUSTED_CLAIMS:
+        keyword_hits = sum(1 for keyword in item["keywords"] if normalize_text(keyword) in normalized)
+        keyword_score = keyword_hits / max(len(item["keywords"]), 1)
+        text_score = SequenceMatcher(
+            None,
+            normalized,
+            normalize_text(item["text"])
+        ).ratio()
+        score = (keyword_score * 0.7) + (text_score * 0.3)
+
+        if score > best_score:
+            best_score = score
+            best_match = item
+
+    if best_match is None or best_score < 0.18:
+        return {
+            "verdict": "UNVERIFIED",
+            "confidence": best_score * 100,
+            "matched_text": "No sufficiently strong trusted reference match was found.",
+            "source": "Local trusted reference database"
+        }
+
+    if best_score < 0.35:
+        return {
+            "verdict": "REVIEW REQUIRED",
+            "confidence": best_score * 100,
+            "matched_text": best_match["text"],
+            "source": best_match["source"]
+        }
+
+    return {
+        "verdict": best_match["verdict"],
+        "confidence": min(best_score * 100, 99.0),
+        "matched_text": best_match["text"],
+        "source": best_match["source"]
+    }
+
+claim = st.text_area(
+    "Claim / Citizen Report",
+    placeholder="Example: PM-KISAN is a fraudulent government scheme."
+)
+
+if st.button("🔎 Verify Information", use_container_width=True):
+    if not claim.strip():
+        st.warning("Enter a claim or report first.")
+    else:
+        verification = verify_claim(claim)
+        st.session_state["verification"] = verification
+
+if "verification" in st.session_state:
+    verification = st.session_state["verification"]
+    vc1, vc2, vc3 = st.columns(3)
+
+    with vc1:
+        if verification["verdict"] == "VERIFIED":
+            st.success("🟢 VERIFIED")
+        elif verification["verdict"] == "FALSE CLAIM":
+            st.error("🔴 FALSE CLAIM")
+        elif verification["verdict"] == "REVIEW REQUIRED":
+            st.warning("🟠 REVIEW REQUIRED")
+        else:
+            st.info("🔵 UNVERIFIED")
+
+    with vc2:
+        st.metric("Match Confidence", f"{verification['confidence']:.1f}%")
+
+    with vc3:
+        st.metric("Decision", verification["verdict"])
+
+    st.subheader("Evidence Match")
+    st.write(verification["matched_text"])
+    st.caption(f"Reference: {verification['source']}")
+
+    if verification["verdict"] == "FALSE CLAIM":
+        st.error("The system blocks this claim from being presented as trusted information.")
+    elif verification["verdict"] == "UNVERIFIED":
+        st.info("The system does not treat this information as fact without a trusted match.")
+    elif verification["verdict"] == "REVIEW REQUIRED":
+        st.warning("The system routes this information for verification instead of publishing it as confirmed.")
+    else:
+        st.success("The system found a strong trusted-reference match and marks the information as verified.")
+
+st.markdown("---")
 st.header("🛡️ " + T["resilience"])
 
 latest = get_latest_record()
@@ -835,4 +958,6 @@ else:
     st.info("No resilience events recorded yet.")
 
 st.markdown("---")
+st.caption("AI-Based Climate Risk Intelligence Platform • Live persistence and recovery prototype")
+
 
