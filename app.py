@@ -1,28 +1,19 @@
 import streamlit as st
 import pandas as pd
 import joblib
-
-
 # Page Configuration
-
 st.set_page_config(
     page_title="Climate Risk Advisory",
     page_icon="🌍",
     layout="wide"
 )
-
-
 # Load ML Model
-
 try:
     model = joblib.load("climate_model.pkl")
 except Exception:
     st.error("Climate model could not be loaded.")
     st.stop()
-
-
 # Header
-
 st.title("🌍 AI-Based Climate Risk Advisory Platform")
 st.subheader("Climate-aware risk prediction and personalized advisory")
 
@@ -30,8 +21,6 @@ st.info(
     "AI-powered prototype that analyzes climate conditions, "
     "predicts potential risk levels and provides condition-specific advice."
 )
-
-
 # Sidebar
 
 st.sidebar.header("📍 User Information")
@@ -50,11 +39,6 @@ user_type = st.sidebar.selectbox(
     ]
 )
 
-st.sidebar.markdown("---")
-st.sidebar.success("Prototype Ready")
-st.sidebar.caption("Smart Kopargaon Hackathon")
-
- 
 # Climate Inputs
 
 st.header("🌦️ Current Climate Conditions")
@@ -94,8 +78,6 @@ with col2:
         value=15.0,
         step=1.0
     )
-
-
 # Prediction
 
 if st.button("🔍 Predict Climate Risk", use_container_width=True):
@@ -257,8 +239,7 @@ if st.button("🔍 Predict Climate Risk", use_container_width=True):
     for item in advice:
         st.write("✅ " + item)
 
- 
-    # Climate Indicators
+     # Climate Indicators
    
     st.markdown("---")
     st.header("📊 Climate Indicators")
@@ -282,7 +263,7 @@ if st.button("🔍 Predict Climate Risk", use_container_width=True):
         chart_data.set_index("Indicator")
     )
 
-   
+ 
     # System Summary
    
     st.markdown("---")
@@ -299,10 +280,3 @@ if st.button("🔍 Predict Climate Risk", use_container_width=True):
     )
 
   
-    # Disclaimer
-    
-    st.caption(
-        "⚠️ Hackathon prototype using sample climate data. "
-        "Real-world deployment should use verified real-time "
-        "weather data and locally validated risk models."
-    )
